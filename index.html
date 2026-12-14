@@ -238,6 +238,7 @@ function act(a){const k=a.dataset.a,id=a.dataset.id;
  else if(k=='backup')return backup();
  save();R()}
 $('#app').addEventListener('change',e=>{const t=e.target,d=t.dataset;
+ if(['la','lb','lk'].includes(t.id))return;
  if(d.restore!==undefined){if(t.files[0])restore(t.files[0]);t.value='';return}
  if(d.month!==undefined){if(t.value)M=t.value}
  else if(d.nm)D.siswa.find(s=>s.id==d.nm).n=t.value.trim();
