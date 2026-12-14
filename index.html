@@ -144,8 +144,48 @@ function R(){const key=T+'|'+M+'|'+MP,same=key==LK,w0=$('#app .wrap'),sl=same&&w
  LK=T+'|'+M+'|'+MP;
  if(same){const w1=$('#app .wrap');if(w1){w1.scrollLeft=sl;w1.scrollTop=st}window.scrollTo(window.scrollX,wy)}}
 
-function dl(name,body,land,fs){const h=`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><style>@page Section1{size:${land?'841.9pt 595.3pt':'595.3pt 841.9pt'};mso-page-orientation:${land?'landscape':'portrait'};margin:36pt}div.Section1{page:Section1}body{font-family:Arial;font-size:${fs||10}pt}table{border-collapse:collapse;table-layout:fixed}td,th{border:1px solid #000;padding:2px;text-align:center;vertical-align:middle}th{background:#d9d9d9}td.l{text-align:left;padding-left:4px}p{margin:0}</style></head><body><div class="Section1">${body}</div></body></html>`;
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+h],{type:'application/msword'}));a.download=name+'.doc';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+const xe=s=>s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function wRun(node,sz,b,u){if(node.nodeType==3){const t=node.nodeValue;return t?`<w:r><w:rPr>${b?'<w:b/>':''}<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/>${u?'<w:u w:val="single"/>':''}</w:rPr><w:t xml:space="preserve">${xe(t)}</w:t></w:r>`:''}
+ if(node.nodeName=='BR')return'<w:r><w:br/></w:r>';
+ return[...node.childNodes].map(n=>wRun(n,sz,b||node.nodeName=='B',u||node.nodeName=='U')).join('')}
+const wPar=(el,sz,al,b)=>`<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="${al}"/></w:pPr>${[...el.childNodes].map(n=>wRun(n,sz,b,false)).join('')}</w:p>`;
+function wTable(t,sz,pw){
+ const grid=[],cells=[];
+ [...t.rows].forEach((tr,r)=>{grid[r]=grid[r]||[];let c=0;[...tr.cells].forEach(td=>{while(grid[r][c])c++;const x={td,r,c,cs:td.colSpan,rs:td.rowSpan};cells.push(x);for(let i=0;i<x.rs;i++){grid[r+i]=grid[r+i]||[];for(let j=0;j<x.cs;j++)grid[r+i][c+j]=x}c+=x.cs})});
+ const n=Math.max(...grid.map(g=>g.length)),polos=t.rows[0].cells[0].style.borderStyle=='none'||/border:\s*0/.test(t.rows[0].cells[0].getAttribute('style')||'');
+ const W=Array(n).fill(0);cells.forEach(x=>{const w=parseFloat(x.td.style.width);if(w&&x.cs==1)W[x.c]=w});
+ const total=parseFloat(t.style.width)||pw,kosong=W.filter(w=>!w).length;
+ if(kosong){const s=Math.max(20,(total-W.reduce((a,b)=>a+b,0))/kosong);for(let i=0;i<n;i++)if(!W[i])W[i]=s}
+ const jml=W.reduce((a,b)=>a+b,0);
+ if(!polos){const tetap=n>2?W[0]+W[1]:0,sisa=jml-tetap,k=sisa>0?(pw-tetap)/sisa:1;for(let i=n>2?2:0;i<n;i++)W[i]*=k}
+ else if(jml>pw)for(let i=0;i<n;i++)W[i]*=pw/jml;
+ const tw=W.map(w=>Math.floor(w*20)),bd=polos?'nil':'single';
+ let x=`<w:tbl><w:tblPr><w:tblW w:w="${tw.reduce((a,b)=>a+b,0)}" w:type="dxa"/><w:jc w:val="${polos&&t.rows[0].cells.length==2&&!t.textContent.includes(': ')?'center':'left'}"/><w:tblBorders>${['top','left','bottom','right','insideH','insideV'].map(s=>`<w:${s} w:val="${bd}" w:sz="4" w:space="0" w:color="000000"/>`).join('')}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="35" w:type="dxa"/><w:right w:w="35" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${tw.map(w=>`<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>`;
+ [...t.rows].forEach((tr,r)=>{const head=!polos&&tr.cells[0]&&(grid[r][0].td.nodeName=='TH');
+  x+=`<w:tr><w:trPr><w:cantSplit/>${head?'<w:tblHeader/>':''}</w:trPr>`;
+  for(let c=0;c<n;){const k=grid[r][c];if(!k){x+=`<w:tc><w:tcPr><w:tcW w:w="${tw[c]}" w:type="dxa"/></w:tcPr><w:p/></w:tc>`;c++;continue}
+   const td=k.td,th=td.nodeName=='TH',w=tw.slice(k.c,k.c+k.cs).reduce((a,b)=>a+b,0),m=(td.getAttribute('style')||'').match(/background:\s*#([0-9a-f]{6})/i),bg=m?m[1]:th?'d9d9d9':'';
+   const al=td.style.textAlign||(td.className=='l'?'left':'center');
+   x+=`<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${k.cs>1?`<w:gridSpan w:val="${k.cs}"/>`:''}${k.rs>1?`<w:vMerge${k.r==r?' w:val="restart"':''}/>`:''}${bg?`<w:shd w:val="clear" w:color="auto" w:fill="${bg}"/>`:''}<w:vAlign w:val="center"/></w:tcPr>${k.r==r?wPar(td,sz,al=='right'?'right':al=='left'?'left':'center',th):'<w:p/>'}</w:tc>`;
+   c+=k.cs}
+  x+='</w:tr>'});
+ return x+'</w:tbl>'}
+function zip(files){const enc=new TextEncoder(),tab=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0});
+ const crc=d=>{let c=~0;for(const b of d)c=tab[(c^b)&255]^(c>>>8);return(~c)>>>0},le=(...a)=>{const o=[];a.forEach(([v,n])=>{for(let i=0;i<n;i++)o.push((v>>>(8*i))&255)});return new Uint8Array(o)};
+ const out=[],cen=[];let off=0;
+ for(const[name,text]of files){const nm=enc.encode(name),d=enc.encode(text),c=crc(d),com=[[20,2],[0x800,2],[0,2],[0,2],[33,2],[c,4],[d.length,4],[d.length,4],[nm.length,2],[0,2]];
+  const h=le([0x04034b50,4],...com);out.push(h,nm,d);cen.push(le([0x02014b50,4],[20,2],...com,[0,2],[0,2],[0,2],[0,4],[off,4]),nm);off+=h.length+nm.length+d.length}
+ const size=cen.reduce((a,b)=>a+b.length,0);
+ return[...out,...cen,le([0x06054b50,4],[0,4],[files.length,2],[files.length,2],[size,4],[off,4],[0,2])]}
+function dl(name,body,land,fs){const doc=new DOMParser().parseFromString(body,'text/html'),sz=(fs||10)*2,W=land?16838:11906,H=land?11906:16838,mg=567,pw=(W-2*mg)/20;
+ const isi=[...doc.body.children].map(el=>el.nodeName=='TABLE'?wTable(el,sz,pw):wPar(el,parseFloat(el.style.fontSize)*2||sz,el.style.textAlign=='center'?'center':'left',false)).join('');
+ const X='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',ns='xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"',R_='http://schemas.openxmlformats.org/officeDocument/2006/relationships',ct='application/vnd.openxmlformats-officedocument.wordprocessingml';
+ const rel=(type,target)=>`${X}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R_}/${type}" Target="${target}"/></Relationships>`;
+ const parts=zip([['[Content_Types].xml',`${X}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="${ct}.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${ct}.styles+xml"/></Types>`],
+  ['_rels/.rels',rel('officeDocument','word/document.xml')],['word/_rels/document.xml.rels',rel('styles','styles.xml')],
+  ['word/styles.xml',`${X}<w:styles ${ns}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial" w:eastAsia="Arial"/><w:sz w:val="${sz}"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>`],
+  ['word/document.xml',`${X}<w:document ${ns}><w:body>${isi}<w:sectPr><w:pgSz w:w="${W}" w:h="${H}"${land?' w:orient="landscape"':''}/><w:pgMar w:top="${mg}" w:right="${mg}" w:bottom="${mg}" w:left="${mg}" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>`]]);
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(parts,{type:ct+'.document'}));a.download=name+'.docx';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
 const kop=(t,sub)=>`<p style="text-align:center;font-size:13pt"><b>${t}</b></p>${sub?`<p style="text-align:center"><b>${sub}</b></p>`:''}<p>&nbsp;</p>`;
 const inf=r=>'<table style="width:320pt">'+r.filter(x=>x[1]!==''&&x[1]!=null).map(([a,b])=>`<tr><td style="border:0;text-align:left;width:110pt">${a}</td><td style="border:0;text-align:left">: ${esc(b)}</td></tr>`).join('')+'</table><p>&nbsp;</p>';
 const ttd=w=>`<p>&nbsp;</p><table style="width:${w}pt"><tr><td style="border:0;width:${w/2}pt">Mengetahui,<br>Kepala Sekolah<br><br><br><br><u>${esc(D.kepsek)||'..............................'}</u></td><td style="border:0;width:${w/2}pt">Guru Kelas<br><br><br><br><br><u>${esc(D.guru)||'..............................'}</u></td></tr></table>`;
@@ -163,7 +203,7 @@ function wordN(){const mp=D.mapel.find(x=>x.id==MP);if(!mp)return;const bw=bobot
  h+=D.siswa.map((s,i)=>{const r=sum(mp.id,s.id),v=bw?r.fin:r.r;if(r.c)rs.push(v);return`<tr><td>${i+1}</td><td class="l">${esc(s.n)}</td>`+mp.k.map(k=>`<td>${esc(val(s,k)??'')}</td>`).join('')+(bw?`<td><b>${r.c?f(r.fin):''}</b></td>`:`<td>${r.c?f(r.j):''}</td><td>${r.c?f(r.r):''}</td>`)+'</tr>'}).join('');
  h+=`<tr><td colspan="2" style="text-align:right"><b>Rata-rata kelas&nbsp;</b></td>`+mp.k.map(k=>{const v=D.siswa.map(s=>val(s,k)).filter(ok).map(Number);return`<td><b>${v.length?rb(v.reduce((a,b)=>a+b,0)/v.length):''}</b></td>`}).join('')+(bw?'':'<td></td>')+`<td><b>${rs.length?rb(rs.reduce((a,b)=>a+b,0)/rs.length):''}</b></td></tr>`;
  const note=bw?`<p>&nbsp;</p><p>Nilai akhir = jumlah (nilai × persentase) ÷ 100. Persentase: ${mp.k.map(k=>esc(k.n)+' '+f(wt(mp,k))+'%').join(', ')}.</p>`:'';
- dl('Nilai-'+mp.n.replace(/\s+/g,'-'),kop('DAFTAR NILAI SISWA','MATA PELAJARAN '+esc(mp.n).toUpperCase())+inf([['Sekolah',D.sekolah],['Kelas',D.kelas],['Mata Pelajaran',mp.n],['Semester',D.semester],['Tahun Ajaran',D.tahun]])+`<table style="width:${174+w*(kc+ex)}pt">${h}</table>`+note+ttd(480),false,10)}
+ dl('Nilai-'+mp.n.replace(/\s+/g,'-'),kop('DAFTAR NILAI SISWA','MATA PELAJARAN '+esc(mp.n).toUpperCase())+inf([['Sekolah',D.sekolah],['Kelas',D.kelas],['Mata Pelajaran',mp.n],['Semester',D.semester],['Tahun Ajaran',D.tahun]])+`<table style="width:${174+w*(kc+ex)}pt">${h}</table>`+note+ttd(480),true,10)}
 
 function rekap(){const R_=D.rekap||{},off=R_.off||{},ex=R_.ex||{},mps=D.mapel.filter(m=>!off[m.id]),genap=/genap/i.test(D.semester||'');
  const exs=[];if(ex.piket)exs.push({n:'Piket',g:nPik});if(ex.hadir)exs.push({n:'Kehadiran',g:nHad});
@@ -206,7 +246,7 @@ function vPik(){const{P,hr,jad,rows}=pikData(),nm=id=>esc(D.siswa.find(s=>s.id==
 function wordP(){const{hr,jad,rows}=pikData();
  let j='<tr><th style="width:90pt">Hari</th><th style="width:380pt">Petugas piket</th></tr>'+hr.map(d=>`<tr><td>${HN[d]}</td><td class="l">${jad(d).map(id=>esc(D.siswa.find(s=>s.id==id)?.n||'')).filter(Boolean).join(', ')}</td></tr>`).join('');
  let h='<tr><th style="width:24pt">No</th><th style="width:150pt">Nama Siswa</th><th style="width:110pt">Hari Piket</th><th style="width:30pt">H</th><th style="width:30pt">S</th><th style="width:30pt">I</th><th style="width:30pt">A</th><th style="width:44pt">Nilai</th></tr>'+rows.map(x=>`<tr><td>${x.no}</td><td class="l">${esc(x.s.n)}</td><td>${esc(x.hari)}</td><td>${x.c.H}</td><td>${x.c.S}</td><td>${x.c.I}</td><td>${x.c.A}</td><td><b>${x.n??''}</b></td></tr>`).join('');
- dl('Piket',kop('JADWAL DAN NILAI PIKET SISWA')+inf([['Sekolah',D.sekolah],['Kelas',D.kelas],['Semester',D.semester],['Tahun Ajaran',D.tahun]])+`<table style="width:470pt">${j}</table><p>&nbsp;</p><table style="width:418pt">${h}</table><p>&nbsp;</p><p>Nilai piket = (jumlah piket tercatat − 1 × izin − 2 × alfa) ÷ jumlah piket tercatat × 100, dibulatkan. Sakit tidak mengurangi.</p>`+ttd(440),false,10)}
+ dl('Piket',kop('JADWAL DAN NILAI PIKET SISWA')+inf([['Sekolah',D.sekolah],['Kelas',D.kelas],['Semester',D.semester],['Tahun Ajaran',D.tahun]])+`<table style="width:470pt">${j}</table><p>&nbsp;</p><table style="width:418pt">${h}</table><p>&nbsp;</p><p>Nilai piket = (jumlah piket tercatat − 1 × izin − 2 × alfa) ÷ jumlah piket tercatat × 100, dibulatkan. Sakit tidak mengurangi.</p>`+ttd(440),true,10)}
 
 const cyc=['','H','S','I','A'];
 $('#app').addEventListener('focusin',pilih);
